@@ -109,8 +109,9 @@ def create_index(src, tokenizer, whole_word_masking, span_masking, span_geo_prob
         else:
             src = src_wwm
     else:
+        special_ids = (vocab.get(CLS_TOKEN), vocab.get(SEP_TOKEN), PAD_ID)
         for (i, token) in enumerate(src):
-            if token == vocab.get(CLS_TOKEN) or token == vocab.get(SEP_TOKEN) or token == PAD_ID:
+            if token in special_ids:
                 continue
             if not span_masking:
                 tokens_index.append([i])
@@ -118,10 +119,12 @@ def create_index(src, tokenizer, whole_word_masking, span_masking, span_geo_prob
                 if i < span_end_position:
                     continue
                 span_len = get_span_len(span_max_length, span_geo_prob)
-                span_end_position = i + span_len
-                if span_end_position > len(src):
-                    span_len = len(src) - i
-                tokens_index.append([i, span_len])
+                span_end_position = min(i + span_len, len(src))
+                for j in range(i + 1, span_end_position):
+                    if src[j] in special_ids:
+                        span_end_position = j
+                        break
+                tokens_index.append([i, span_end_position - i])
     return tokens_index, src
 
 
