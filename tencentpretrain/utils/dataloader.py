@@ -733,18 +733,13 @@ class AudioDataloader(Dataloader):
             self.specaugment = SpecAugment(args)
 
 def utterance_cmvn(x, normalize_means=True, normalize_vars=True, local_rank=None):
-    mean = x.mean(axis=0)
-    square_sums = (x ** 2).sum(axis=0)
-
-    if normalize_means:
-        x = torch.sub(x, mean)
     if normalize_vars:
-        var = square_sums / x.size(0) - mean ** 2
-        if local_rank is not None:
-            std = torch.sqrt(torch.maximum(var, torch.full(var.size(), 1e-10).cuda(local_rank)))
-        else:
-            std = torch.sqrt(torch.maximum(var, torch.full(var.size(), 1e-10)))
-        x = torch.div(x, std)
+        # E[x^2] - E[x]^2 loses precision for nearly constant filter banks.
+        var = x.var(dim=0, unbiased=False)
+    if normalize_means:
+        x = torch.sub(x, x.mean(dim=0))
+    if normalize_vars:
+        x = torch.div(x, torch.sqrt(var.clamp_min(1e-10)))
 
     return x
 
