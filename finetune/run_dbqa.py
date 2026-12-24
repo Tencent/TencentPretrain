@@ -83,6 +83,19 @@ def gen_dataset_groupby_qid(dataset, logits_all):
     return dataset_groupby_qid
 
 
+def mean_reciprocal_rank(dataset_groupby_qid):
+    """Use candidate order to break ties and count each question once."""
+    total = 0.0
+    for _, correct_answer_orders, scores in dataset_groupby_qid:
+        correct = set(correct_answer_orders)
+        ranked = sorted(range(len(scores)), key=scores.__getitem__, reverse=True)
+        for rank, index in enumerate(ranked, start=1):
+            if index in correct:
+                total += 1.0 / rank
+                break
+    return total / len(dataset_groupby_qid) if dataset_groupby_qid else 0.0
+
+
 def evaluate(args, dataset):
     src = torch.LongTensor([sample[0] for sample in dataset])
     tgt = torch.LongTensor([sample[1] for sample in dataset])
@@ -107,23 +120,7 @@ def evaluate(args, dataset):
     # To calculate MRR, the results are grouped by qid.
     dataset_groupby_qid = gen_dataset_groupby_qid(dataset, logits_all)
 
-    reciprocal_rank = []
-    for _, correct_answer_orders, scores in dataset_groupby_qid:
-        if len(correct_answer_orders) == 1:
-            sorted_scores = sorted(scores, reverse=True)
-            for j in range(len(sorted_scores)):
-                if sorted_scores[j] == scores[correct_answer_orders[0]]:
-                    reciprocal_rank.append(1 / (j + 1))
-        else:
-            current_rank = len(scores)
-            sorted_scores = sorted(scores, reverse=True)
-            for i in range(len(correct_answer_orders)):
-                for j in range(len(scores)):
-                    if sorted_scores[j] == scores[correct_answer_orders[i]] and j < current_rank:
-                        current_rank = j
-            reciprocal_rank.append(1 / (current_rank + 1))
-
-    MRR = sum(reciprocal_rank) / len(reciprocal_rank)
+    MRR = mean_reciprocal_rank(dataset_groupby_qid)
     args.logger.info("Mean Reciprocal Rank: {:.4f}".format(MRR))
     return MRR
 
