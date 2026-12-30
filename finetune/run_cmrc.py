@@ -262,18 +262,23 @@ def get_answers(dataset, start_prob_all, end_prob_all):
     current_answer = (-1, -1, -1, -100.0)
     for i in range(len(dataset)):
         question_id = dataset[i][5]
-        question_length = dataset[i][6]
         span_index = dataset[i][7]
         start_offset = dataset[i][8]
 
         start_scores, end_scores = start_prob_all[i], end_prob_all[i]
 
-        start_pred = torch.argmax(start_scores[question_length + 2 :], dim=0) + question_length + 2
-        end_pred = start_pred + torch.argmax(end_scores[start_pred:], dim=0)
-        score = start_scores[start_pred] + end_scores[end_pred]
+        # Segment 2 includes the trailing [SEP], followed by optional padding.
+        context_start = dataset[i][1].count(1)
+        context_end = context_start + dataset[i][1].count(2) - 1
+        if context_end <= context_start:
+            start_pred_absolute, end_pred_absolute, score = 0, -1, float("-inf")
+        else:
+            start_pred = torch.argmax(start_scores[context_start:context_end], dim=0) + context_start
+            end_pred = start_pred + torch.argmax(end_scores[start_pred:context_end], dim=0)
+            score = start_scores[start_pred] + end_scores[end_pred]
 
-        start_pred_absolute = start_pred + start_offset - question_length - 2
-        end_pred_absolute = end_pred + start_offset - question_length - 2
+            start_pred_absolute = start_pred + start_offset - context_start
+            end_pred_absolute = end_pred + start_offset - context_start
 
         if question_id == previous_question_id:
             if score > current_answer[3]:
@@ -325,7 +330,7 @@ def evaluate(args, dataset, examples):
         start_pred_pos = pred_answers[i][1]
         end_pred_pos = pred_answers[i][2]
 
-        if end_pred_pos <= start_pred_pos:
+        if end_pred_pos < start_pred_pos:
             skip_count += 1
             continue
 
